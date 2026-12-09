@@ -837,7 +837,7 @@ function render(){
   const i=opts.indexOf(start);
   $('startChips').innerHTML=opts.map(v=>{const[y,m]=v.split('-');return `<button type="button" class="chip" data-start="${v}" aria-pressed="${v===start}">${cap(MOIS[m-1])} ${y}</button>`}).join('');
   for(const x of document.querySelectorAll('[data-start]'))x.addEventListener('click',()=>setStart(x.dataset.start));
-  renderAct();
+  renderAct();checkSig();
 }
 function levLink(o){if(o.id==='g')return '';if(o.id==='mb')return PAY.mb||'';if(o.id==='cm'){if(nets.length<2)return '';const n=nets.length,y=nets.includes('YouTube');return PAY[n===2?(y?'cmB':'cmA'):n===3?(y?'cmD':'cmC'):'cmE']||''}return ''}
 function renderAct(){
@@ -908,10 +908,17 @@ function recapData(){
   const prev=hon?fmt((hon+must())*12+ads*12).replace(' HT',''):'—';
   const rows=[['Client',CONFIG.client],['Début du chantier',cap(ml(0))],['Chantier',`${fmt(total())} (dossier ${fmt(PRIX.doc)} + site ${fmt(PRIX.site)} − remise ${fmt(PRIX.remise)})`],['Échéances',ech.join(' · ')],['Indispensables',`${fmt(must())}/mois dès ${ml(0)} (hébergement + CRM)`],['Leviers après financement',lev.length?lev.join(' · '):'Aucun pour le moment'],['Réseaux',picked.cm?(nets.join(', ')||'à choisir'):'—'],['Budget publicitaire',ads?`${fmt(ads).replace(' HT','')}/mois`:'—'],['Honoraires leviers',hon?`${fmt(hon)}/mois`:'—'],['Prévisionnel 12 mois',prev]];
   const recap=rows.map(r=>r[0]+' : '+r[1]).join('\n');
-  const html=`<div style="font-family:Arial,sans-serif;font-size:14px;color:#0A0A0A"><h2 style="color:#043521;margin:0 0 6px">POUBEN – sélection validée</h2><p style="margin:0 0 14px;color:#555">${esc(new Date().toLocaleString('fr-FR'))}</p><table style="border-collapse:collapse">${rows.map(r=>`<tr><td style="padding:6px 14px 6px 0;color:#555;vertical-align:top">${esc(r[0])}</td><td style="padding:6px 0;font-weight:bold">${esc(r[1])}</td></tr>`).join('')}</table></div>`;
-  return {client:CONFIG.client,debut:cap(ml(0)),chantier:fmt(total()),echeances:ech.join(' · '),leviers:lev.join(' · ')||'Aucun',reseaux:picked.cm?nets.join(', '):'',budgetPub:ads?fmt(ads).replace(' HT',''):'',honoraires:hon?fmt(hon):'',previsionnel:prev,recap,html};
+  const html=`<div style="font-family:Arial,sans-serif;font-size:14px;color:#0A0A0A"><h2 style="color:#043521;margin:0 0 6px">POUBEN – sélection ${store.get('everSent')?'mise à jour':'validée'}</h2><p style="margin:0 0 14px;color:#555">${esc(new Date().toLocaleString('fr-FR'))}</p><table style="border-collapse:collapse">${rows.map(r=>`<tr><td style="padding:6px 14px 6px 0;color:#555;vertical-align:top">${esc(r[0])}</td><td style="padding:6px 0;font-weight:bold">${esc(r[1])}</td></tr>`).join('')}</table></div>`;
+  const maj=!!store.get('everSent');
+  return {client:CONFIG.client+(maj?' – mise à jour':''),debut:cap(ml(0)),chantier:fmt(total()),echeances:ech.join(' · '),leviers:lev.join(' · ')||'Aucun',reseaux:picked.cm?nets.join(', '):'',budgetPub:ads?fmt(ads).replace(' HT',''):'',honoraires:hon?fmt(hon):'',previsionnel:prev,recap,html};
 }
 let sent=!!store.get('valide');
+const sig=()=>JSON.stringify([start,OPTS.filter(o=>picked[o.id]).map(o=>o.id),[...nets].sort(),anyAds()?ad:0]);
+if(sent&&!store.get('sig'))store.set('sig',sig());
+const lockAgain=()=>{$('activ').classList.remove('unlocked')};
+function checkSig(){if(typeof sent==='undefined')return;const vb=$('valid');if(!vb)return;const same=store.get('sig')===sig();
+  if(sent&&!same){sent=false;store.set('valide',null);lockAgain();vb.disabled=false;vb.textContent='Revalider ma sélection';$('msg').textContent="Vous avez modifié votre sélection : validez-la à nouveau pour qu'AWONE reçoive la version à jour et pour débloquer les paiements."}
+  else if(!sent&&same&&store.get('everSent')){sent=true;store.set('valide',Date.now());unlock();vb.disabled=true;vb.textContent='Sélection validée ✓';$('msg').textContent=''}}
 const unlock=()=>{$('activ').classList.add('unlocked');$('closeCard').classList.remove('need-valid');$('alertV').classList.remove('on')};
 if(sent){unlock();const vb=$('valid');vb.disabled=true;vb.textContent='Sélection validée ✓'}
 $('activ').addEventListener('click',e=>{const a=e.target.closest('.btn-pay');if(!a||a.getAttribute('aria-disabled')==='true'||sent)return;e.preventDefault();const c=$('closeCard');c.classList.remove('need-valid');void c.offsetWidth;c.classList.add('need-valid');$('alertV').classList.add('on');c.scrollIntoView({behavior:'smooth',block:'center'});$('valid').focus({preventScroll:true})});
@@ -922,9 +929,9 @@ $('valid').addEventListener('click',async()=>{
   try{
     if(!CONFIG.formUrl||CONFIG.formUrl.indexOf('http')!==0)throw new Error('no url');
     await fetch(CONFIG.formUrl,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(recapData())});
-    sent=true;b.textContent='Sélection validée ✓';store.set('valide',Date.now());unlock();
+    sent=true;b.textContent='Sélection validée ✓';store.set('valide',Date.now());store.set('sig',sig());store.set('everSent',true);unlock();
     $('msg').textContent="C'est noté. AWONE a reçu votre sélection et vous transmet la suite pour signature.";
-  }catch(e){b.disabled=false;b.textContent='Je valide ma sélection';$('msg').textContent="L'envoi n'a pas abouti. Vérifiez votre connexion et réessayez, ou écrivez-nous à contact@awone.fr.";}
+  }catch(e){b.disabled=false;b.textContent=store.get('everSent')?'Revalider ma sélection':'Je valide ma sélection';$('msg').textContent="L'envoi n'a pas abouti. Vérifiez votre connexion et réessayez, ou écrivez-nous à contact@awone.fr.";}
 });
 $('print').addEventListener('click',()=>{try{window.print()}catch(e){}setTimeout(()=>{$('msg').textContent="Si la fenêtre d'impression ne s'ouvre pas, utilisez la commande Imprimer de votre navigateur."},800)});
 
