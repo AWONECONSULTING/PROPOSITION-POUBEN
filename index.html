@@ -928,9 +928,10 @@ $('valid').addEventListener('click',async()=>{
   b.disabled=true;b.textContent='Envoi en cours…';$('msg').textContent='';
   try{
     if(!CONFIG.formUrl||CONFIG.formUrl.indexOf('http')!==0)throw new Error('no url');
-    await fetch(CONFIG.formUrl,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(recapData())});
-    sent=true;b.textContent='Sélection validée ✓';store.set('valide',Date.now());store.set('sig',sig());store.set('everSent',true);unlock();
-    $('msg').textContent="C'est noté. AWONE a reçu votre sélection et vous transmet la suite pour signature.";
+    const s0=sig(),d0=recapData();
+    await fetch(CONFIG.formUrl,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(d0)});
+    sent=true;b.textContent='Sélection validée ✓';store.set('valide',Date.now());store.set('sig',s0);store.set('everSent',true);unlock();
+    $('msg').textContent="C'est noté. AWONE a reçu votre sélection et vous transmet la suite pour signature.";checkSig();
   }catch(e){b.disabled=false;b.textContent=store.get('everSent')?'Revalider ma sélection':'Je valide ma sélection';$('msg').textContent="L'envoi n'a pas abouti. Vérifiez votre connexion et réessayez, ou écrivez-nous à contact@awone.fr.";}
 });
 $('print').addEventListener('click',()=>{try{window.print()}catch(e){}setTimeout(()=>{$('msg').textContent="Si la fenêtre d'impression ne s'ouvre pas, utilisez la commande Imprimer de votre navigateur."},800)});
